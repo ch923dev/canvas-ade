@@ -12,8 +12,14 @@
  *    does not clear when its section unmounts, and MCP-spawned boards carry no `agentKind`, so the
  *    launch line is the only trustworthy signal MAIN has.
  */
+import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { buildSpawnEnv, setOpenRouterKeyProvider, setSpawnEnvPolicyProvider } from './ptySpawnEnv'
+import {
+  buildSpawnEnv,
+  setOpenRouterKeyProvider,
+  setSpawnEnvPolicyProvider,
+  shellSpawnArgs
+} from './ptySpawnEnv'
 
 const OR_KEYS = [
   'OPENROUTER_API_KEY',
@@ -327,5 +333,49 @@ describe('buildSpawnEnv — WS-3 workspace vars', () => {
     process.env.CANVAS_WORKSPACE_ROOT = '/parent'
     const env = buildSpawnEnv(undefined, { id: 'b1' })
     for (const k of KEYS) expect(env[k]).toBeUndefined()
+  })
+})
+
+describe('shellSpawnArgs — default args per shell', () => {
+  const PWSH = 'C:\\Program Files\\PowerShell\\7\\pwsh.exe'
+  const DEV = 'C:\\Users\\me\\AppData\\Roaming\\canvas-ade\\profiles\\wt-abc123'
+  const historyArgs = (dir: string): string[] => [
+    '-NoExit',
+    '-Command',
+    `Set-PSReadLineOption -HistorySavePath '${join(dir, 'pwsh-history.txt')}'`
+  ]
+
+  it('a dev instance points pwsh.exe / powershell.exe history at its userData (any case)', () => {
+    expect(shellSpawnArgs(PWSH, undefined, 'win32', DEV)).toEqual(historyArgs(DEV))
+    expect(shellSpawnArgs(PWSH, [], 'win32', DEV)).toEqual(historyArgs(DEV))
+    const winPs = 'C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\PowerShell.EXE'
+    expect(shellSpawnArgs(winPs, undefined, 'win32', DEV)).toEqual(historyArgs(DEV))
+    expect(shellSpawnArgs('pwsh.exe', undefined, 'win32', DEV)).toEqual(historyArgs(DEV))
+  })
+
+  it("escapes ' in the path as '' (PowerShell single-quoted string)", () => {
+    const [, , cmd] = shellSpawnArgs(PWSH, undefined, 'win32', "C:\\Users\\O'Brien\\p")
+    expect(cmd).toBe(
+      `Set-PSReadLineOption -HistorySavePath '${join("C:\\Users\\O''Brien\\p", 'pwsh-history.txt')}'`
+    )
+  })
+
+  it('a packaged build (no history dir) spawns PowerShell with no args', () => {
+    expect(shellSpawnArgs(PWSH, undefined, 'win32', undefined)).toEqual([])
+  })
+
+  it('explicit args are never touched', () => {
+    expect(shellSpawnArgs(PWSH, ['-NoLogo'], 'win32', DEV)).toEqual(['-NoLogo'])
+    const bash = 'C:\\Program Files\\Git\\bin\\bash.exe'
+    expect(shellSpawnArgs(bash, ['-c', 'x'], 'win32', DEV)).toEqual(['-c', 'x'])
+  })
+
+  it('other shells are unchanged: Git Bash keeps -l -i, the rest get none', () => {
+    const bash = 'C:\\Program Files\\Git\\bin\\bash.exe'
+    expect(shellSpawnArgs(bash, undefined, 'win32', DEV)).toEqual(['-l', '-i'])
+    expect(shellSpawnArgs('C:\\Windows\\System32\\cmd.exe', undefined, 'win32', DEV)).toEqual([])
+    expect(shellSpawnArgs('C:\\tools\\pwsh.exe.bak', undefined, 'win32', DEV)).toEqual([])
+    expect(shellSpawnArgs('C:\\tools\\mypwsh.exe', undefined, 'win32', DEV)).toEqual([])
+    expect(shellSpawnArgs('/bin/bash', undefined, 'linux', DEV)).toEqual([])
   })
 })

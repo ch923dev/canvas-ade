@@ -46,7 +46,7 @@ vi.mock('electron', () => {
     port2 = makePort()
   }
 
-  return { MessageChannelMain }
+  return { MessageChannelMain, app: { isPackaged: true } }
 })
 
 // ── node-pty mock ──────────────────────────────────────────────────────────────
