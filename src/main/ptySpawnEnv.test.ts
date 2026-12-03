@@ -12,7 +12,6 @@
  *    does not clear when its section unmounts, and MCP-spawned boards carry no `agentKind`, so the
  *    launch line is the only trustworthy signal MAIN has.
  */
-import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import {
   buildSpawnEnv,
@@ -342,7 +341,7 @@ describe('shellSpawnArgs — default args per shell', () => {
   const historyArgs = (dir: string): string[] => [
     '-NoExit',
     '-Command',
-    `Set-PSReadLineOption -HistorySavePath '${join(dir, 'pwsh-history.txt')}'`
+    `Set-PSReadLineOption -HistorySavePath '${dir}\\pwsh-history.txt'`
   ]
 
   it('a dev instance points pwsh.exe / powershell.exe history at its userData (any case)', () => {
@@ -353,10 +352,16 @@ describe('shellSpawnArgs — default args per shell', () => {
     expect(shellSpawnArgs('pwsh.exe', undefined, 'win32', DEV)).toEqual(historyArgs(DEV))
   })
 
-  it("escapes ' in the path as '' (PowerShell single-quoted string)", () => {
-    const [, , cmd] = shellSpawnArgs(PWSH, undefined, 'win32', "C:\\Users\\O'Brien\\p")
-    expect(cmd).toBe(
-      `Set-PSReadLineOption -HistorySavePath '${join("C:\\Users\\O''Brien\\p", 'pwsh-history.txt')}'`
+  it('doubles every quote that ends a PowerShell single-quoted string', () => {
+    const cmd = (dir: string): string => shellSpawnArgs(PWSH, undefined, 'win32', dir)[2]
+    expect(cmd("C:\\Users\\O'Brien\\p")).toBe(
+      "Set-PSReadLineOption -HistorySavePath 'C:\\Users\\O''Brien\\p\\pwsh-history.txt'"
+    )
+    expect(cmd('C:\\Users\\O’Brien\\p')).toBe(
+      "Set-PSReadLineOption -HistorySavePath 'C:\\Users\\O’’Brien\\p\\pwsh-history.txt'"
+    )
+    expect(cmd('C:\\a\u2018b\u201Ac\u201Bd')).toBe(
+      "Set-PSReadLineOption -HistorySavePath 'C:\\a\u2018\u2018b\u201A\u201Ac\u201B\u201Bd\\pwsh-history.txt'"
     )
   })
 

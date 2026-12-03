@@ -1,5 +1,5 @@
 // src/main/ptySpawnEnv.ts
-import { join, win32 } from 'node:path'
+import { win32 } from 'node:path'
 import { filterSpawnEnvBase, type SpawnEnvPolicy } from './spawnEnvPolicy'
 import { resolveOpenRouterRoute, sanitizeOpenRouterModel } from '../shared/openRouterRouting'
 import type { WorkspaceSpawnFacts } from './ptyShells'
@@ -249,8 +249,10 @@ export function shellSpawnArgs(
   if (args?.length) return args
   if (platform === 'win32' && /\\bash\.exe$/i.test(shell)) return ['-l', '-i']
   if (devHistoryDir && /^(pwsh|powershell)\.exe$/i.test(win32.basename(shell))) {
-    // PowerShell single-quoted string: a literal ' is written ''.
-    const file = join(devHistoryDir, 'pwsh-history.txt').replace(/'/g, "''")
+    // PowerShell single-quoted string: ' and the curly quotes ‘ ’ ‚ ‛ all end it; each is doubled.
+    const file = win32
+      .join(devHistoryDir, 'pwsh-history.txt')
+      .replace(/['\u2018\u2019\u201A\u201B]/g, '$&$&')
     return ['-NoExit', '-Command', `Set-PSReadLineOption -HistorySavePath '${file}'`]
   }
   return []
