@@ -22,7 +22,7 @@ vi.mock('electron', () => {
     port1 = makePort()
     port2 = makePort()
   }
-  return { MessageChannelMain }
+  return { MessageChannelMain, app: { isPackaged: true } }
 })
 
 const { spawnSpy } = vi.hoisted(() => ({

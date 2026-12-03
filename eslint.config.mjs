@@ -306,7 +306,8 @@ export default tseslint.config(
     // and the env in ptySpawnEnv; the +3 are the spawn-choke-point residue — the `workspaceId`
     // field on the SpawnOpts IPC contract, the `workspace` facts handed to buildSpawnEnv, and the
     // `cwdError` throw that routes a refused cwd through the existing spawn-failed path.
-    rules: { 'max-lines': ['error', { max: 717, skipBlankLines: true, skipComments: true }] }
+    // 717→715 (dev shell history): the default-args branch moved to ptySpawnEnv.shellSpawnArgs.
+    rules: { 'max-lines': ['error', { max: 715, skipBlankLines: true, skipComments: true }] }
   },
   {
     files: ['src/main/index.ts'],

@@ -1,5 +1,5 @@
 import type { IpcMain, BrowserWindow, MessagePortMain } from 'electron'
-import { MessageChannelMain } from 'electron'
+import { app, MessageChannelMain } from 'electron'
 import { isForeignSender } from './ipcGuard'
 import { acquireProc, configurePtyHostBridge, tryDaemonReattach } from './ptyHost/bridge'
 
@@ -8,7 +8,7 @@ import { acquireProc, configurePtyHostBridge, tryDaemonReattach } from './ptyHos
 // the session bookkeeping in this file — park/adopt, lifecycle heuristics, killTree, rings —
 // operates on daemon sessions unchanged. The glue (gate, survivor list, acquire, reattach,
 // boot + quit-drain wiring) lives in ./ptyHost/bridge (max-lines ratchet).
-import { buildSpawnEnv, syncRecapHook, type RecapEnvProvider } from './ptySpawnEnv'
+import { buildSpawnEnv, shellSpawnArgs, syncRecapHook, type RecapEnvProvider } from './ptySpawnEnv'
 import { isFlickerFree } from './terminalDisplayConfig'
 import { execFile } from 'node:child_process'
 import * as pty from 'node-pty'
@@ -759,12 +759,10 @@ export function registerPtyHandlers(ipcMain: IpcMain, getWin: () => BrowserWindo
     // M5: validate the persisted shell against the system-discovered list — a
     // corrupt canvas.json must not be able to spawn an arbitrary binary in main.
     const shell = resolveShell(opts.shell, enumerateShells())
-    // Git Bash with no explicit args: launch as a login+interactive shell so it
-    // sources its profile (otherwise PATH/prompt are bare under ConPTY).
-    let args = opts.args ?? []
-    if (process.platform === 'win32' && args.length === 0 && /\\bash\.exe$/i.test(shell)) {
-      args = ['-l', '-i']
-    }
+    // Default args when the board has none (Git Bash login shell; a dev instance's PowerShell
+    // keeps its history in this profile) — see shellSpawnArgs.
+    const devHistoryDir = app.isPackaged ? undefined : app.getPath('userData')
+    const args = shellSpawnArgs(shell, opts.args, process.platform, devHistoryDir)
     // BUG-023: clamp spawn dims to the same [1, 1000] bounds that isValidResize
     // enforces on the resize path. Without this, a board wider than 1000 cols
     // spawns fine but every subsequent resize (including row-only changes) is

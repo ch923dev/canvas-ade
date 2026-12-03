@@ -1,4 +1,5 @@
 // src/main/ptySpawnEnv.ts
+import { win32 } from 'node:path'
 import { filterSpawnEnvBase, type SpawnEnvPolicy } from './spawnEnvPolicy'
 import { resolveOpenRouterRoute, sanitizeOpenRouterModel } from '../shared/openRouterRouting'
 import type { WorkspaceSpawnFacts } from './ptyShells'
@@ -229,4 +230,30 @@ export function syncRecapHook(opts: { id: string; cwd: string }): void {
   } catch {
     /* hook install is best-effort — never block a spawn */
   }
+}
+
+/**
+ * The args a board's shell is spawned with. Explicit args are used as given; with none:
+ * - Git Bash runs login+interactive so it sources its profile (PATH/prompt are bare under ConPTY).
+ * - pwsh.exe / powershell.exe in an UNPACKAGED instance (`devHistoryDir` = that instance's userData)
+ *   saves its PSReadLine history there. PSReadLine resolves its default history file through the
+ *   Windows known-folder API (setting APPDATA does not move it), so without this every line a dev
+ *   check or the e2e harness types lands in the owner's real ConsoleHost_history.txt.
+ */
+export function shellSpawnArgs(
+  shell: string,
+  args: string[] | undefined,
+  platform: NodeJS.Platform,
+  devHistoryDir?: string
+): string[] {
+  if (args?.length) return args
+  if (platform === 'win32' && /\\bash\.exe$/i.test(shell)) return ['-l', '-i']
+  if (devHistoryDir && /^(pwsh|powershell)\.exe$/i.test(win32.basename(shell))) {
+    // PowerShell single-quoted string: ' and the curly quotes ‘ ’ ‚ ‛ all end it; each is doubled.
+    const file = win32
+      .join(devHistoryDir, 'pwsh-history.txt')
+      .replace(/['\u2018\u2019\u201A\u201B]/g, '$&$&')
+    return ['-NoExit', '-Command', `Set-PSReadLineOption -HistorySavePath '${file}'`]
+  }
+  return []
 }
